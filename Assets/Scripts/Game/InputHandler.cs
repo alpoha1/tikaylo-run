@@ -68,7 +68,10 @@ namespace TilkayoRun
             Swipe s;
             if (Mathf.Abs(d.x) > Mathf.Abs(d.y)) s = d.x > 0 ? Swipe.Right : Swipe.Left;
             else s = d.y > 0 ? Swipe.Up : Swipe.Down;
-            start = now;     // можно делать несколько свайпов одним движением пальца
+            // Один свайп = одно действие; для двойного перестроения нужны два быстрых свайпа
+            tracking = false;
+            mouseTracking = false;
+            fingerId = -1;
             Fire(s);
         }
 

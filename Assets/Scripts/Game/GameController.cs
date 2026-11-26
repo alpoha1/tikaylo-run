@@ -22,30 +22,28 @@ namespace TilkayoRun
 
         ParticleSystem ambient, coinFx, crashFx;
         float speed, distance, runTime, deadTimer, menuSpeed;
-        int runCoins;
-        int nativeW, nativeH;
-        bool loadingTheme;
-        int builtLevel = -1, builtQuality = -1;
+        float nextBossDist;
+        int runCoins, runLevel;
+        bool loadingTheme, transitionPending, transitioning;
+        int builtLevel = -1;
         float resumeCountdown;
         Camera cam;
 
-        ThemeDef Theme { get { return Themes.All[SaveSystem.Data.level]; } }
+        ThemeDef Theme { get { return Themes.All[state == State.Running || state == State.Dead || state == State.Paused || state == State.Countdown ? runLevel : SaveSystem.Data.level]; } }
 
         void Awake()
         {
             I = this;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
             Screen.orientation = ScreenOrientation.Portrait;
-            nativeW = Screen.width; nativeH = Screen.height;
 
             var d = SaveSystem.Data;
-            if (d.quality < 0)
-            {
-                d.quality = SystemInfo.systemMemorySize > 0 && SystemInfo.systemMemorySize < 3000 ? 0 : 1;
-                SaveSystem.Commit();
-            }
             UIKit.Init();
-            ApplyQualityInternal();
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+            QualitySettings.shadows = ShadowQuality.Disable;
+            QualitySettings.pixelLightCount = 0;
+            Fx.ParticleScale = 1f;
             Fx.InitMaterials();
             Fx.SetThemeGlobals(Theme);
 
@@ -70,6 +68,8 @@ namespace TilkayoRun
             world.Init();
             camRig.sky = world.SkyTransform;
             world.onCoin = OnCoinCollected;
+            world.onOrb = OnOrbCollected;
+            world.onPortalCrossed = OnPortalCrossed;
 
             // игрок
             player = PlayerController.Create(transform);
@@ -140,12 +140,11 @@ namespace TilkayoRun
         {
             loadingTheme = true;
             var th = Theme;
-            int q = SaveSystem.Data.quality;
             cam.backgroundColor = th.skyBottom;
             var main = ambient.main; main.startColor = th.dust;
             world.SetDifficulty(GameConfig.StartSpeed + th.speedBonus, GameConfig.MaxSpeed + th.speedBonus * 0.6f);
-            yield return StartCoroutine(world.BuildTheme(th, q));
-            builtLevel = SaveSystem.Data.level; builtQuality = q;
+            yield return StartCoroutine(world.BuildTheme(th, 1f));
+            builtLevel = SaveSystem.Data.autoLevel && (state == State.Running || state == State.Countdown) ? runLevel : SaveSystem.Data.level;
             world.ResetWorld(false);
             loadingTheme = false;
         }
@@ -172,23 +171,35 @@ namespace TilkayoRun
 
         IEnumerator StartRunRoutine()
         {
-            if (builtLevel != SaveSystem.Data.level || builtQuality != SaveSystem.Data.quality)
+            runLevel = SaveSystem.Data.autoLevel ? 0 : SaveSystem.Data.level;
+            transitionPending = false;
+            transitioning = false;
+            if (builtLevel != runLevel)
             {
                 ui.ShowLoading(true);
                 yield return null;
-                yield return StartCoroutine(RebuildTheme());
+                loadingTheme = true;
+                var buildTh = Themes.All[runLevel];
+                cam.backgroundColor = buildTh.skyBottom;
+                var am = ambient.main; am.startColor = buildTh.dust;
+                world.SetDifficulty(GameConfig.StartSpeed + buildTh.speedBonus, GameConfig.MaxSpeed + buildTh.speedBonus * 0.6f);
+                yield return StartCoroutine(world.BuildTheme(buildTh, 1f));
+                builtLevel = runLevel;
+                loadingTheme = false;
                 ui.ShowLoading(false);
             }
             Time.timeScale = 1f;
-            var th = Theme;
+            var th = Themes.All[runLevel];
             speed = GameConfig.StartSpeed + th.speedBonus;
             distance = 0f; runTime = 0f; runCoins = 0;
+            nextBossDist = th.bossDistance;
             player.ResetPlayer(PlayerController.Mode.Run);
             world.SetDifficulty(GameConfig.StartSpeed + th.speedBonus, GameConfig.MaxSpeed + th.speedBonus * 0.6f);
             world.ResetWorld(true);
             camRig.SetRunMode(true);
             camRig.SetSpeedT(0f);
             ui.ShowHud();
+            ui.SetBossHud(false, "", 0, 1);
             input.Active = true;
             state = State.Running;
             audioMgr.PlayMusic(true);
@@ -277,34 +288,6 @@ namespace TilkayoRun
         // ============================================================ настройки
         public void ApplyAudio() { audioMgr.ApplySettings(); }
 
-        public void SetQuality(int q)
-        {
-            SaveSystem.Data.quality = Mathf.Clamp(q, 0, 2);
-            SaveSystem.Commit();
-            ApplyQualityInternal();
-            // меши пересоберутся при старте забега (плотность леса зависит от качества)
-        }
-
-        void ApplyQualityInternal()
-        {
-            int q = SaveSystem.Data.quality;
-            QualitySettings.vSyncCount = 0;
-            Application.targetFrameRate = q == 0 ? 30 : 60;
-            QualitySettings.antiAliasing = q == 2 ? 2 : 0;
-            QualitySettings.shadows = ShadowQuality.Disable;
-            QualitySettings.pixelLightCount = 0;
-            Fx.ParticleScale = q == 0 ? 0.5f : (q == 1 ? 0.8f : 1f);
-#if !UNITY_EDITOR
-            if (nativeW > 0 && nativeH > 0)
-            {
-                // целевая короткая сторона: 540 / 720 / 1080 пикселей (не выше родного разрешения)
-                float targetShort = q == 0 ? 540f : (q == 1 ? 720f : 1080f);
-                float s = Mathf.Min(1f, targetShort / Mathf.Min(nativeW, nativeH));
-                Screen.SetResolution(Mathf.RoundToInt(nativeW * s), Mathf.RoundToInt(nativeH * s), true);
-            }
-#endif
-        }
-
         // ============================================================ ввод
         void OnSwipe(InputHandler.Swipe s)
         {
@@ -323,6 +306,96 @@ namespace TilkayoRun
             runCoins++;
             AudioManager.I.Play(Sfx.Coin, 1f + Mathf.Min(0.5f, runCoins % 8 * 0.04f));
             Fx.Burst(coinFx, pos, 6, new Color(1f, 0.85f, 0.25f, 1f), 2.2f, 0.16f);
+        }
+
+        void OnOrbCollected(Vector3 pos)
+        {
+            AudioManager.I.Play(Sfx.NewRecord, 1.3f, 0.65f);
+            Fx.Burst(coinFx, pos, 14, new Color(0.25f, 0.95f, 1f, 1f), 4f, 0.24f);
+            Fx.Burst(crashFx, world.BossWorldPos, 18, Theme.accent, 6f, 0.35f);
+            camRig.Shake(0.18f);
+            bool killed = world.DamageBoss(1);
+            if (killed)
+            {
+                OnBossDefeated();
+            }
+            else
+            {
+                ui.SetBossHud(true, world.BossName, world.BossHp, world.BossMaxHp);
+            }
+        }
+
+        void OnBossDefeated()
+        {
+            ui.SetBossHud(false, "", 0, 1);
+            AudioManager.I.Play(Sfx.CaseOpen);
+            camRig.Shake(0.4f);
+            Fx.Burst(crashFx, world.BossWorldPos, 35, Theme.accent, 8f, 0.45f);
+            runCoins += 50;
+            SaveSystem.Data.totalBossesKilled++;
+
+            if (SaveSystem.Data.autoLevel && !transitionPending)
+            {
+                transitionPending = true;
+                StartCoroutine(PrepareTransitionRoutine());
+            }
+            else
+            {
+                nextBossDist = distance + Theme.bossDistance;
+                ui.Toast("Босс побеждён! +50 монет");
+            }
+        }
+
+        IEnumerator PrepareTransitionRoutine()
+        {
+            int nextIdx = (runLevel + 1) % Themes.All.Length;
+            var nextTh = Themes.All[nextIdx];
+            ui.Toast("Босс повержен! Портал в: " + nextTh.name);
+            yield return StartCoroutine(world.PrebuildNextTheme(nextTh));
+            if (state == State.Running || state == State.Paused || state == State.Countdown)
+            {
+                world.SpawnPortal(90f);
+            }
+        }
+
+        void OnPortalCrossed()
+        {
+            if (transitioning) return;
+            int nextIdx = (runLevel + 1) % Themes.All.Length;
+            var oldTh = Themes.All[runLevel];
+            runLevel = nextIdx;
+            builtLevel = runLevel;
+            var newTh = Themes.All[runLevel];
+            world.SwapToNextTheme(newTh);
+            nextBossDist = distance + newTh.bossDistance;
+            transitionPending = false;
+            StartCoroutine(TransitionAtmosphereRoutine(oldTh, newTh, 1.8f));
+        }
+
+        IEnumerator TransitionAtmosphereRoutine(ThemeDef fromTh, ThemeDef toTh, float dur)
+        {
+            transitioning = true;
+            AudioManager.I.Play(Sfx.NewRecord, 1.1f, 0.9f);
+            camRig.Shake(0.25f);
+            ui.ShowLocationBanner(toTh.name, toTh.accent);
+
+            float t = 0f;
+            while (t < dur)
+            {
+                t += Time.deltaTime;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / dur));
+                Color fogCol = Color.Lerp(fromTh.skyBottom, toTh.skyBottom, k);
+                Shader.SetGlobalColor("_TFogColor", fogCol);
+                Shader.SetGlobalVector("_TFogParams", new Vector4(Mathf.Lerp(fromTh.fogStart, toTh.fogStart, k), Mathf.Lerp(fromTh.fogEnd, toTh.fogEnd, k), 0, 0));
+                Shader.SetGlobalColor("_TAmbient", Color.Lerp(fromTh.ambient, toTh.ambient, k));
+                Shader.SetGlobalColor("_TSunColor", Color.Lerp(fromTh.sunLight, toTh.sunLight, k));
+                cam.backgroundColor = fogCol;
+                var main = ambient.main; main.startColor = Color.Lerp(fromTh.dust, toTh.dust, k);
+                yield return null;
+            }
+            Fx.SetThemeGlobals(toTh);
+            cam.backgroundColor = toTh.skyBottom;
+            transitioning = false;
         }
 
         // ============================================================ цикл
@@ -386,7 +459,15 @@ namespace TilkayoRun
             world.Tick(dt, speed, true);
             player.Tick(dt, speed);
 
+            if (!world.BossActive && !transitionPending && distance >= nextBossDist)
+            {
+                world.StartBoss(th);
+                ui.SetBossHud(true, world.BossName, world.BossHp, world.BossMaxHp);
+                ui.Toast("БОСС: " + world.BossName + "! Собирай синие сферы!");
+            }
+
             world.CollectCoins(player);
+            world.CollectOrbs(player);
             Hit h = world.CheckHit(player);
             if (h != Hit.None) { Crash(h == Hit.Fall); return; }
 

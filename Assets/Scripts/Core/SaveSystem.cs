@@ -17,11 +17,15 @@ namespace TilkayoRun
         public float sfxVolume = 0.8f;
         public float musicVolume = 0.6f;
         public bool vibration = true;
-        public int quality = -1;          // -1 = ещё не выбрано (авто)
-        public int level;                 // выбранный уровень
-        public int unlockedLevel;         // максимальный открытый уровень
+        public int level;
+        public int unlockedLevel;
         public int totalRuns;
         public int totalCoins;
+        public bool autoLevel = true;       // авто-смена локаций
+        public int totalBossesKilled;
+
+        // legacy — не удаляем, чтобы старые сейвы парсились
+        public int quality = -1;
     }
 
     /// <summary>Локальное сохранение (PlayerPrefs, JSON). Никакой сети.</summary>
@@ -39,7 +43,10 @@ namespace TilkayoRun
         {
             try
             {
+                // пробуем новый ключ, потом старый
                 string json = PlayerPrefs.GetString(GameConfig.SaveKey, "");
+                if (string.IsNullOrEmpty(json))
+                    json = PlayerPrefs.GetString("tilkayo_run_save_v1", "");
                 data = string.IsNullOrEmpty(json) ? new SaveData() : JsonUtility.FromJson<SaveData>(json);
             }
             catch (Exception e)

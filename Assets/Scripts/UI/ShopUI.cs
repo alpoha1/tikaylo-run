@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 namespace TilkayoRun
 {
-    /// <summary>Экран «Скины и кейсы»: сетка скинов с предпросмотром, магазин кейсов, анимация открытия.</summary>
+    /// <summary>Экран «Скины и кейсы»: сетка скинов без выхода за рамки, кейсы без повторов.</summary>
     public class ShopUI
     {
         class Card
@@ -15,6 +15,13 @@ namespace TilkayoRun
             public Image bg;
             public GameObject lockObj, equippedObj;
             public Outline outline;
+        }
+
+        class CaseCardUI
+        {
+            public CaseDef def;
+            public Button openBtn;
+            public Text openText;
         }
 
         UIManager ui;
@@ -27,12 +34,13 @@ namespace TilkayoRun
         Button pvAction;
         Text pvActionText;
         readonly List<Card> cards = new List<Card>();
+        readonly List<CaseCardUI> caseCards = new List<CaseCardUI>();
         int previewId;
         bool busy;
         Coroutine prewarm;
 
         // оверлей открытия кейса
-        RectTransform strip, window, resultPanel, caseTitleRt;
+        RectTransform strip, window, resultPanel;
         Image flash;
         RawImage resIcon;
         Text resName, resRarity, resNote;
@@ -47,20 +55,21 @@ namespace TilkayoRun
             root = UIKit.Box(parent, "Shop", new Color32(20, 16, 36, 252), false);
             UIKit.Fill(root);
 
-            var back = UIKit.MakeButton(root, "< НАЗАД", new Vector2(210, 84), UIKit.Orange, () => Close(), 32);
-            UIKit.At((RectTransform)back.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -16), new Vector2(210, 84));
+            var back = UIKit.MakeButton(root, "< НАЗАД", new Vector2(210, 78), UIKit.Orange, () => Close(), 30);
+            UIKit.At((RectTransform)back.transform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(16, -16), new Vector2(210, 78));
 
             var cp = UIKit.Box(root, "CoinPill", new Color(0, 0, 0, 0.5f));
-            UIKit.At(cp, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-16, -22), new Vector2(280, 70));
-            var ci = UIKit.CoinIcon(cp, 44);
-            UIKit.At(ci.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(16, 0), new Vector2(44, 44));
+            UIKit.At(cp, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-16, -20), new Vector2(270, 70));
+            var ci = UIKit.CoinIcon(cp, 42);
+            UIKit.At(ci.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(42, 42));
             coinsLabel = UIKit.Label(cp, "0", 34, UIKit.Gold, TextAnchor.MiddleRight);
-            coinsLabel.rectTransform.offsetMin = new Vector2(70, 0); coinsLabel.rectTransform.offsetMax = new Vector2(-20, 0);
+            coinsLabel.resizeTextForBestFit = true; coinsLabel.resizeTextMinSize = 16; coinsLabel.resizeTextMaxSize = 34;
+            coinsLabel.rectTransform.offsetMin = new Vector2(64, 0); coinsLabel.rectTransform.offsetMax = new Vector2(-18, 0);
 
-            tabSkins = UIKit.MakeButton(root, "СКИНЫ", new Vector2(330, 80), UIKit.Green, () => ShowTab(true), 34);
-            UIKit.At((RectTransform)tabSkins.transform, new Vector2(0.5f, 1), new Vector2(-175, -150), new Vector2(330, 80));
-            tabCases = UIKit.MakeButton(root, "КЕЙСЫ", new Vector2(330, 80), UIKit.PanelLight, () => ShowTab(false), 34);
-            UIKit.At((RectTransform)tabCases.transform, new Vector2(0.5f, 1), new Vector2(175, -150), new Vector2(330, 80));
+            tabSkins = UIKit.MakeButton(root, "СКИНЫ", new Vector2(320, 74), UIKit.Green, () => ShowTab(true), 32);
+            UIKit.At((RectTransform)tabSkins.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(-170, -108), new Vector2(320, 74));
+            tabCases = UIKit.MakeButton(root, "КЕЙСЫ", new Vector2(320, 74), UIKit.PanelLight, () => ShowTab(false), 32);
+            UIKit.At((RectTransform)tabCases.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(170, -108), new Vector2(320, 74));
 
             BuildSkinsPage();
             BuildCasesPage();
@@ -75,82 +84,91 @@ namespace TilkayoRun
             UIKit.Fill(skinsPage);
 
             var pvBox = UIKit.Box(skinsPage, "PreviewBox", new Color(0, 0, 0, 0.35f));
-            UIKit.At(pvBox, new Vector2(0.5f, 1), new Vector2(0, -205), new Vector2(340, 340));
+            UIKit.At(pvBox, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -198), new Vector2(260, 260));
             var pvRt = UIKit.NewRect("Preview", pvBox);
             UIKit.Fill(pvRt);
             pvRt.offsetMin = new Vector2(6, 6); pvRt.offsetMax = new Vector2(-6, -6);
             previewImg = pvRt.gameObject.AddComponent<RawImage>();
             previewImg.raycastTarget = false;
 
-            pvName = UIKit.Label(skinsPage, "", 40, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
-            UIKit.At(pvName.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -574), new Vector2(680, 56));
-            pvInfo = UIKit.Label(skinsPage, "", 28, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-            UIKit.At(pvInfo.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -626), new Vector2(680, 44));
+            pvName = UIKit.Label(skinsPage, "", 36, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
+            pvName.resizeTextForBestFit = true; pvName.resizeTextMinSize = 18; pvName.resizeTextMaxSize = 36;
+            UIKit.At(pvName.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -468), new Vector2(660, 48));
 
-            pvAction = UIKit.MakeButton(skinsPage, "ВЫБРАТЬ", new Vector2(520, 84), UIKit.Green, () => EquipPreview(), 34);
-            UIKit.At((RectTransform)pvAction.transform, new Vector2(0.5f, 1), new Vector2(0, -706), new Vector2(520, 84));
+            pvInfo = UIKit.Label(skinsPage, "", 26, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+            pvInfo.resizeTextForBestFit = true; pvInfo.resizeTextMinSize = 14; pvInfo.resizeTextMaxSize = 26;
+            UIKit.At(pvInfo.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -518), new Vector2(660, 38));
+
+            pvAction = UIKit.MakeButton(skinsPage, "ВЫБРАТЬ", new Vector2(500, 74), UIKit.Green, () => EquipPreview(), 32);
+            UIKit.At((RectTransform)pvAction.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -566), new Vector2(500, 74));
             pvActionText = pvAction.GetComponentInChildren<Text>();
 
+            // Рамка каталога скинов строго ниже кнопки (от -656 до низа)
+            var frame = UIKit.Box(skinsPage, "CatalogFrame", new Color(0, 0, 0, 0.25f));
+            frame.anchorMin = Vector2.zero; frame.anchorMax = Vector2.one;
+            frame.offsetMin = new Vector2(14, 14); frame.offsetMax = new Vector2(-14, -656);
+
             RectTransform content;
-            var sr = UIKit.MakeScroll(skinsPage, out content);
+            var sr = UIKit.MakeScroll(frame, out content);
             var srt = (RectTransform)sr.transform;
-            srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;
-            srt.offsetMin = new Vector2(16, 10); srt.offsetMax = new Vector2(-16, -760);
+            UIKit.Fill(srt);
+            srt.offsetMin = new Vector2(6, 6); srt.offsetMax = new Vector2(-6, -6);
 
-            const int cols = 3;
-            float width = 688f, gap = 12f;
-            float cw = (width - gap * (cols - 1)) / cols;
-            float ch = 262f;
-            int total = SkinDatabase.All.Count;
-            int rows = (total + cols - 1) / cols;
-            content.sizeDelta = new Vector2(0, rows * (ch + gap) + 10);
+            var grid = content.gameObject.AddComponent<GridLayoutGroup>();
+            grid.cellSize = new Vector2(204, 246);
+            grid.spacing = new Vector2(12, 12);
+            grid.padding = new RectOffset(8, 8, 8, 12);
+            grid.childAlignment = TextAnchor.UpperCenter;
+            grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            grid.constraintCount = 3;
 
-            for (int i = 0; i < total; i++)
+            var fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            for (int i = 0; i < SkinDatabase.All.Count; i++)
             {
                 var s = SkinDatabase.All[i];
-                int col = i % cols, row = i / cols;
                 var card = new Card { id = s.id };
                 var rt = UIKit.Box(content, "Skin" + s.id, UIKit.PanelLight);
-                rt.anchorMin = new Vector2(0, 1); rt.anchorMax = new Vector2(0, 1); rt.pivot = new Vector2(0, 1);
-                rt.anchoredPosition = new Vector2(col * (cw + gap), -row * (ch + gap));
-                rt.sizeDelta = new Vector2(cw, ch);
                 card.bg = rt.GetComponent<Image>();
                 var btn = rt.gameObject.AddComponent<Button>();
                 btn.targetGraphic = card.bg;
                 int id = s.id;
                 btn.onClick.AddListener(() => { AudioManager.I.Play(Sfx.Click); SelectPreview(id); });
                 card.outline = rt.gameObject.AddComponent<Outline>();
-                card.outline.effectColor = Color.white; card.outline.effectDistance = new Vector2(4, -4);
+                card.outline.effectColor = Color.white; card.outline.effectDistance = new Vector2(3, -3);
                 card.outline.enabled = false;
 
                 var icon = UIKit.NewRect("Icon", rt);
-                UIKit.At(icon, new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(cw - 16, cw - 16));
+                UIKit.At(icon, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(176, 176));
                 var ri = icon.gameObject.AddComponent<RawImage>();
                 ri.raycastTarget = false;
                 ri.texture = null;
                 ri.color = new Color(1, 1, 1, 0);
                 IconSlots[s.id] = ri;
 
-                var nm = UIKit.Label(rt, s.name, 22, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
-                nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 12; nm.resizeTextMaxSize = 22;
-                UIKit.At(nm.rectTransform, new Vector2(0.5f, 0), new Vector2(0, 12), new Vector2(cw - 10, 44));
+                var nm = UIKit.Label(rt, s.name, 20, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold);
+                nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 11; nm.resizeTextMaxSize = 20;
+                UIKit.At(nm.rectTransform, new Vector2(0.5f, 0), new Vector2(0.5f, 0), new Vector2(0, 14), new Vector2(188, 42));
 
-                var strip = UIKit.NewRect("Rarity", rt);
-                strip.anchorMin = new Vector2(0, 0); strip.anchorMax = new Vector2(1, 0);
-                strip.offsetMin = new Vector2(14, 5); strip.offsetMax = new Vector2(-14, 11);
-                var si = strip.gameObject.AddComponent<Image>();
+                var stripBar = UIKit.NewRect("Rarity", rt);
+                stripBar.anchorMin = new Vector2(0, 0); stripBar.anchorMax = new Vector2(1, 0);
+                stripBar.offsetMin = new Vector2(12, 4); stripBar.offsetMax = new Vector2(-12, 10);
+                var si = stripBar.gameObject.AddComponent<Image>();
                 si.color = RarityInfo.Tint(s.rarity); si.raycastTarget = false;
 
-                var lk = UIKit.Box(rt, "Lock", new Color(0, 0, 0, 0.55f));
-                UIKit.At(lk, new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(cw - 16, cw - 16));
+                var lk = UIKit.Box(rt, "Lock", new Color(0, 0, 0, 0.58f));
+                UIKit.At(lk, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -8), new Vector2(176, 176));
                 lk.GetComponent<Image>().raycastTarget = false;
-                var lt = UIKit.Label(lk, "НЕ КУПЛЕН", 24, new Color(1, 1, 1, 0.85f));
+                var lt = UIKit.Label(lk, "НЕ ОТКРЫТ", 20, new Color(1, 1, 1, 0.9f));
+                lt.resizeTextForBestFit = true; lt.resizeTextMinSize = 12; lt.resizeTextMaxSize = 20;
                 card.lockObj = lk.gameObject;
 
                 var eq = UIKit.Box(rt, "Equipped", UIKit.Green);
-                UIKit.At(eq, new Vector2(0, 1), new Vector2(0, 1), new Vector2(12, -14), new Vector2(104, 34));
+                UIKit.At(eq, new Vector2(0, 1), new Vector2(0, 1), new Vector2(10, -10), new Vector2(96, 30));
                 eq.GetComponent<Image>().raycastTarget = false;
-                UIKit.Label(eq, "ВЫБРАН", 20, Color.white);
+                var eqt = UIKit.Label(eq, "ВЫБРАН", 18, Color.white);
+                eqt.resizeTextForBestFit = true; eqt.resizeTextMinSize = 10; eqt.resizeTextMaxSize = 18;
                 card.equippedObj = eq.gameObject;
 
                 cards.Add(card);
@@ -169,7 +187,6 @@ namespace TilkayoRun
                 if (IconSlots.TryGetValue(s.id, out ri)) { ri.texture = tex; ri.color = Color.white; }
                 if (i % 3 == 2) yield return null;
             }
-            // GetIcon мог поменять скин в студии — вернуть выбранный предпросмотр
             gc.preview.ShowLive(SkinDatabase.Get(previewId));
             prewarm = null;
         }
@@ -185,7 +202,7 @@ namespace TilkayoRun
             pvName.text = s.name;
             Color rc = RarityInfo.Tint(s.rarity);
             string hex = ColorUtility.ToHtmlStringRGB(rc);
-            pvInfo.text = "<color=#" + hex + ">" + RarityInfo.Name(s.rarity) + "</color>  ·  " + (owned ? (equipped ? "выбран" : "куплен") : "не куплен");
+            pvInfo.text = "<color=#" + hex + ">" + RarityInfo.Name(s.rarity) + "</color>  ·  " + (owned ? (equipped ? "выбран" : "в коллекции") : "в кейсах");
             var img = pvAction.GetComponent<Image>();
             if (owned && !equipped) { pvActionText.text = "ВЫБРАТЬ"; pvAction.interactable = true; img.color = UIKit.Green; }
             else if (owned) { pvActionText.text = "ВЫБРАН"; pvAction.interactable = false; img.color = UIKit.PanelLight; }
@@ -223,10 +240,11 @@ namespace TilkayoRun
             var sr = UIKit.MakeScroll(casesPage, out content);
             var srt = (RectTransform)sr.transform;
             srt.anchorMin = Vector2.zero; srt.anchorMax = Vector2.one;
-            srt.offsetMin = new Vector2(16, 10); srt.offsetMax = new Vector2(-16, -215);
+            srt.offsetMin = new Vector2(16, 14); srt.offsetMax = new Vector2(-16, -200);
 
-            float ch = 380f, gap = 20f;
-            content.sizeDelta = new Vector2(0, SkinDatabase.Cases.Length * (ch + gap) + 10);
+            float ch = 410f, gap = 18f;
+            content.sizeDelta = new Vector2(0, SkinDatabase.Cases.Length * (ch + gap) + 12);
+            caseCards.Clear();
             for (int i = 0; i < SkinDatabase.Cases.Length; i++)
             {
                 var cd = SkinDatabase.Cases[i];
@@ -235,36 +253,53 @@ namespace TilkayoRun
                 card.anchorMin = new Vector2(0, 1); card.anchorMax = new Vector2(1, 1); card.pivot = new Vector2(0.5f, 1);
                 card.anchoredPosition = new Vector2(0, -i * (ch + gap));
                 card.sizeDelta = new Vector2(0, ch);
+
                 var band = UIKit.Box(card, "Band", cd.color);
                 band.anchorMin = new Vector2(0, 1); band.anchorMax = new Vector2(1, 1); band.pivot = new Vector2(0.5f, 1);
                 band.anchoredPosition = Vector2.zero; band.sizeDelta = new Vector2(0, 8);
 
-                var nm = UIKit.Label(card, cd.name, 40, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, true);
-                UIKit.At(nm.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -24), new Vector2(340, 60));
-                var sub = UIKit.Label(card, cd.subtitle, 24, new Color(1, 1, 1, 0.75f), TextAnchor.MiddleLeft, FontStyle.Normal);
-                UIKit.At(sub.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -84), new Vector2(340, 40));
+                var nm = UIKit.Label(card, cd.name, 36, Color.white, TextAnchor.MiddleLeft, FontStyle.Bold, true);
+                nm.resizeTextForBestFit = true; nm.resizeTextMinSize = 18; nm.resizeTextMaxSize = 36;
+                UIKit.At(nm.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -20), new Vector2(340, 52));
+
+                var sub = UIKit.Label(card, cd.subtitle, 22, new Color(1, 1, 1, 0.8f), TextAnchor.MiddleLeft, FontStyle.Normal);
+                sub.resizeTextForBestFit = true; sub.resizeTextMinSize = 13; sub.resizeTextMaxSize = 22;
+                UIKit.At(sub.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -76), new Vector2(340, 40));
 
                 var price = UIKit.Box(card, "Price", new Color(0, 0, 0, 0.4f));
-                UIKit.At(price, new Vector2(0, 1), new Vector2(0, 1), new Vector2(28, -140), new Vector2(240, 64));
-                var pic = UIKit.CoinIcon(price, 40);
-                UIKit.At(pic.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(40, 40));
-                var pt = UIKit.Label(price, cd.price.ToString(), 36, UIKit.Gold, TextAnchor.MiddleRight);
-                pt.rectTransform.offsetMin = new Vector2(60, 0); pt.rectTransform.offsetMax = new Vector2(-16, 0);
+                UIKit.At(price, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -134), new Vector2(230, 62));
+                var pic = UIKit.CoinIcon(price, 38);
+                UIKit.At(pic.rectTransform, new Vector2(0, 0.5f), new Vector2(0, 0.5f), new Vector2(14, 0), new Vector2(38, 38));
+                var pt = UIKit.Label(price, cd.price.ToString(), 34, UIKit.Gold, TextAnchor.MiddleRight);
+                pt.rectTransform.offsetMin = new Vector2(58, 0); pt.rectTransform.offsetMax = new Vector2(-16, 0);
 
-                var open = UIKit.MakeButton(card, "ОТКРЫТЬ", new Vector2(300, 90), UIKit.Green, () => OpenCase(idx), 38);
-                UIKit.At((RectTransform)open.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(28, 24), new Vector2(300, 90));
+                var open = UIKit.MakeButton(card, "ОТКРЫТЬ", new Vector2(290, 86), UIKit.Green, () => OpenCase(idx), 34);
+                UIKit.At((RectTransform)open.transform, new Vector2(0, 0), new Vector2(0, 0), new Vector2(24, 24), new Vector2(290, 86));
+                caseCards.Add(new CaseCardUI { def = cd, openBtn = open, openText = open.GetComponentInChildren<Text>() });
 
-                var head = UIKit.Label(card, "ШАНСЫ", 24, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft, FontStyle.Bold);
-                UIKit.At(head.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-30, -28), new Vector2(270, 36));
-                for (int r = 0; r < 4; r++)
+                var head = UIKit.Label(card, "ШАНСЫ", 22, new Color(1, 1, 1, 0.7f), TextAnchor.MiddleLeft, FontStyle.Bold);
+                UIKit.At(head.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -24), new Vector2(270, 34));
+                for (int r = 0; r < 5; r++)
                 {
                     var rar = (Rarity)r;
                     float ch2 = cd.chance[r];
                     string line = RarityInfo.Name(rar) + "  " + FormatPct(ch2);
-                    var l = UIKit.Label(card, line, 28, ch2 > 0 ? RarityInfo.Tint(rar) : new Color(1, 1, 1, 0.35f), TextAnchor.MiddleLeft, FontStyle.Bold);
-                    l.horizontalOverflow = HorizontalWrapMode.Overflow;
-                    UIKit.At(l.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-30, -74 - r * 52), new Vector2(270, 46));
+                    var l = UIKit.Label(card, line, 24, ch2 > 0 ? RarityInfo.Tint(rar) : new Color(1, 1, 1, 0.35f), TextAnchor.MiddleLeft, FontStyle.Bold);
+                    l.resizeTextForBestFit = true; l.resizeTextMinSize = 13; l.resizeTextMaxSize = 24;
+                    UIKit.At(l.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-20, -68 - r * 54), new Vector2(270, 44));
                 }
+            }
+        }
+
+        void RefreshCaseCards()
+        {
+            for (int i = 0; i < caseCards.Count; i++)
+            {
+                var cc = caseCards[i];
+                bool has = SkinDatabase.HasUnownedForCase(cc.def);
+                cc.openBtn.interactable = has;
+                cc.openBtn.GetComponent<Image>().color = has ? UIKit.Green : UIKit.PanelLight;
+                cc.openText.text = has ? "ОТКРЫТЬ" : "ВСЕ ПОЛУЧЕНЫ";
             }
         }
 
@@ -276,7 +311,11 @@ namespace TilkayoRun
             casesPage.gameObject.SetActive(!skins);
             tabSkins.GetComponent<Image>().color = skins ? UIKit.Green : UIKit.PanelLight;
             tabCases.GetComponent<Image>().color = skins ? UIKit.PanelLight : UIKit.Green;
-            if (!skins) gc.preview.StopLive();
+            if (!skins)
+            {
+                gc.preview.StopLive();
+                RefreshCaseCards();
+            }
             else SelectPreview(previewId);
         }
 
@@ -313,11 +352,12 @@ namespace TilkayoRun
             overlay = UIKit.Box(root, "CaseOverlay", new Color(0.03f, 0.02f, 0.08f, 0.96f), false);
             UIKit.Fill(overlay);
 
-            caseTitle = UIKit.Label(overlay, "", 56, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
-            UIKit.At(caseTitle.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -150), new Vector2(680, 90));
+            caseTitle = UIKit.Label(overlay, "", 52, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
+            caseTitle.resizeTextForBestFit = true; caseTitle.resizeTextMinSize = 24; caseTitle.resizeTextMaxSize = 52;
+            UIKit.At(caseTitle.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -140), new Vector2(660, 86));
 
             var wbox = UIKit.Box(overlay, "Window", new Color(0, 0, 0, 0.55f));
-            UIKit.At(wbox, new Vector2(0.5f, 1), new Vector2(0, -420), new Vector2(700, 270));
+            UIKit.At(wbox, new Vector2(0.5f, 1), new Vector2(0, -400), new Vector2(680, 270));
             var wmask = UIKit.NewRect("Mask", wbox);
             UIKit.Fill(wmask);
             wmask.offsetMin = new Vector2(8, 8); wmask.offsetMax = new Vector2(-8, -8);
@@ -344,20 +384,21 @@ namespace TilkayoRun
             var rbg = UIKit.Box(resultPanel, "Bg", new Color(0.03f, 0.02f, 0.08f, 0.9f), false);
             UIKit.Fill(rbg);
             var ric = UIKit.Box(resultPanel, "IconBox", new Color(1, 1, 1, 0.08f));
-            UIKit.At(ric, new Vector2(0.5f, 1), new Vector2(0, -440), new Vector2(420, 420));
+            UIKit.At(ric, new Vector2(0.5f, 1), new Vector2(0, -420), new Vector2(400, 400));
             var ir = UIKit.NewRect("Icon", ric);
             UIKit.Fill(ir); ir.offsetMin = new Vector2(10, 10); ir.offsetMax = new Vector2(-10, -10);
             resIcon = ir.gameObject.AddComponent<RawImage>();
-            resName = UIKit.Label(resultPanel, "", 52, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
-            UIKit.At(resName.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -700), new Vector2(680, 80));
-            resRarity = UIKit.Label(resultPanel, "", 40, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
-            UIKit.At(resRarity.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -775), new Vector2(680, 60));
-            resNote = UIKit.Label(resultPanel, "", 34, UIKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, true);
-            UIKit.At(resNote.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -850), new Vector2(680, 60));
-            resEquip = UIKit.MakeButton(resultPanel, "НАДЕТЬ", new Vector2(420, 100), UIKit.Green, () => { if (lastWin != null) gc.EquipSkin(lastWin.id); CloseResult(); }, 40);
-            UIKit.At((RectTransform)resEquip.transform, new Vector2(0.5f, 0), new Vector2(0, 230), new Vector2(420, 100));
-            var take = UIKit.MakeButton(resultPanel, "ЗАБРАТЬ", new Vector2(420, 100), UIKit.Orange, () => CloseResult(), 40);
-            UIKit.At((RectTransform)take.transform, new Vector2(0.5f, 0), new Vector2(0, 100), new Vector2(420, 100));
+            resName = UIKit.Label(resultPanel, "", 48, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
+            resName.resizeTextForBestFit = true; resName.resizeTextMinSize = 22; resName.resizeTextMaxSize = 48;
+            UIKit.At(resName.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -680), new Vector2(660, 74));
+            resRarity = UIKit.Label(resultPanel, "", 38, Color.white, TextAnchor.MiddleCenter, FontStyle.Bold, true);
+            UIKit.At(resRarity.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -750), new Vector2(660, 56));
+            resNote = UIKit.Label(resultPanel, "", 32, UIKit.Gold, TextAnchor.MiddleCenter, FontStyle.Bold, true);
+            UIKit.At(resNote.rectTransform, new Vector2(0.5f, 1), new Vector2(0, -820), new Vector2(660, 56));
+            resEquip = UIKit.MakeButton(resultPanel, "НАДЕТЬ", new Vector2(420, 96), UIKit.Green, () => { if (lastWin != null) gc.EquipSkin(lastWin.id); CloseResult(); }, 38);
+            UIKit.At((RectTransform)resEquip.transform, new Vector2(0.5f, 0), new Vector2(0, 220), new Vector2(420, 96));
+            var take = UIKit.MakeButton(resultPanel, "ЗАБРАТЬ", new Vector2(420, 96), UIKit.Orange, () => CloseResult(), 38);
+            UIKit.At((RectTransform)take.transform, new Vector2(0.5f, 0), new Vector2(0, 96), new Vector2(420, 96));
 
             var fl = UIKit.NewRect("Flash", overlay);
             UIKit.Fill(fl);
@@ -373,6 +414,7 @@ namespace TilkayoRun
             confetti.Clear();
             busy = false;
             RefreshCoins();
+            RefreshCaseCards();
             if (lastWin != null) previewId = lastWin.id;
             ShowTab(true);
         }
@@ -381,6 +423,11 @@ namespace TilkayoRun
         {
             if (busy) return;
             var def = SkinDatabase.Cases[idx];
+            if (!SkinDatabase.HasUnownedForCase(def))
+            {
+                ui.Toast("Все скины из этого кейса уже получены!");
+                return;
+            }
             if (SaveSystem.Data.coins < def.price)
             {
                 ui.Toast("Не хватает монет: нужно " + def.price);
@@ -392,13 +439,17 @@ namespace TilkayoRun
         IEnumerator CaseRoutine(CaseDef def)
         {
             busy = true;
-            SaveSystem.AddCoins(-def.price);
             var rng = new System.Random(Guid.NewGuid().GetHashCode());
-            var win = SkinDatabase.RollSkin(def, rng);
-            bool dup = SaveSystem.Owns(win.id);
-            int refund = 0;
-            if (dup) { refund = RarityInfo.DuplicateRefund(win.rarity); SaveSystem.AddCoins(refund); }
-            else SaveSystem.Data.ownedSkins.Add(win.id);
+            var win = SkinDatabase.RollUnownedSkin(def, rng);
+            if (win == null)
+            {
+                busy = false;
+                ui.Toast("Все скины из этого кейса уже получены!");
+                RefreshCaseCards();
+                yield break;
+            }
+            SaveSystem.AddCoins(-def.price);
+            SaveSystem.Data.ownedSkins.Add(win.id);
             SaveSystem.Commit();
             RefreshCoins();
             lastWin = win;
@@ -416,7 +467,7 @@ namespace TilkayoRun
             RectTransform winCard = null;
             for (int i = 0; i < N; i++)
             {
-                var s = i == winIdx ? win : SkinDatabase.RollSkin(def, rng);
+                var s = i == winIdx ? win : SkinDatabase.RollVisualSkin(def, rng);
                 Color rc = RarityInfo.Tint(s.rarity);
                 var c = UIKit.Box(strip, "C" + i, Color.Lerp(new Color(0.1f, 0.09f, 0.18f), rc, 0.35f));
                 c.anchorMin = new Vector2(0, 0.5f); c.anchorMax = new Vector2(0, 0.5f); c.pivot = new Vector2(0, 0.5f);
@@ -440,7 +491,7 @@ namespace TilkayoRun
             float windowW = window.rect.width;
             float target = -(winIdx * step + 5f + cardW * 0.5f - windowW * 0.5f + UnityEngine.Random.Range(-55f, 55f));
             strip.anchoredPosition = new Vector2(0, 0);
-            float dur = 5.2f, t = 0f;
+            float dur = 5.0f, t = 0f;
             int lastIdx = -1;
             while (t < dur)
             {
@@ -459,10 +510,9 @@ namespace TilkayoRun
             }
             strip.anchoredPosition = new Vector2(target, 0);
 
-            // вспышка и результат
             AudioManager.I.Play(Sfx.CaseOpen);
             if (win.rarity >= Rarity.Rare) AudioManager.I.Play(Sfx.NewRecord, 1f, 0.7f);
-            if (win.rarity == Rarity.Legendary) AudioManager.Vibrate();
+            if (win.rarity >= Rarity.Legendary) AudioManager.Vibrate();
             if (winCard != null) winCard.localScale = new Vector3(1.1f, 1.1f, 1f);
             float ft = 0f;
             while (ft < 0.5f)
@@ -478,20 +528,18 @@ namespace TilkayoRun
             Color rarityColor = RarityInfo.Tint(win.rarity);
             resRarity.text = RarityInfo.Name(win.rarity);
             resRarity.color = rarityColor;
-            if (dup) { resNote.text = "Уже есть! Возврат: +" + refund + " монет"; resEquip.gameObject.SetActive(false); }
-            else { resNote.text = "НОВЫЙ СКИН!"; resEquip.gameObject.SetActive(true); }
+            resNote.text = win.rarity == Rarity.Mythic ? "МИФИЧЕСКИЙ СКИН!" : "НОВЫЙ СКИН!";
+            resEquip.gameObject.SetActive(true);
             resultPanel.gameObject.SetActive(true);
             RefreshCoins();
 
-            // конфетти
-            var rt0 = resultPanel;
             var vel = new List<Vector2>();
-            int cnt = 40;
+            int cnt = win.rarity == Rarity.Mythic ? 60 : 40;
             for (int i = 0; i < cnt; i++)
             {
                 var p = UIKit.NewRect("Conf", resultPanel);
                 p.anchorMin = p.anchorMax = new Vector2(0.5f, 1); p.pivot = new Vector2(0.5f, 0.5f);
-                p.anchoredPosition = new Vector2(0, -440);
+                p.anchoredPosition = new Vector2(0, -420);
                 p.sizeDelta = new Vector2(UnityEngine.Random.Range(10f, 22f), UnityEngine.Random.Range(10f, 22f));
                 var pi = p.gameObject.AddComponent<Image>();
                 pi.color = Color.Lerp(rarityColor, Color.white, UnityEngine.Random.value * 0.6f); pi.raycastTarget = false;

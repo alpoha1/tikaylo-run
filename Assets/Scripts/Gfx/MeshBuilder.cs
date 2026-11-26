@@ -13,6 +13,7 @@ namespace TilkayoRun
         readonly List<Vector3> normals = new List<Vector3>();
         readonly List<Color32> cols = new List<Color32>();
         readonly List<Vector2> uvs = new List<Vector2>();
+        readonly List<Vector2> uv2s = new List<Vector2>();
         readonly List<int> tris = new List<int>();
         Matrix4x4 m = Matrix4x4.identity;
         readonly Stack<Matrix4x4> stack = new Stack<Matrix4x4>();
@@ -41,6 +42,14 @@ namespace TilkayoRun
             return new Color(Mathf.Clamp01(c.r * s), Mathf.Clamp01(c.g * s), Mathf.Clamp01(c.b * s), 1f);
         }
 
+        static Vector2 ComputeUV(Vector3 p, Vector3 n)
+        {
+            float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
+            if (ay >= ax && ay >= az) return new Vector2(p.x * 0.35f, p.z * 0.35f);
+            if (ax >= ay && ax >= az) return new Vector2(p.z * 0.35f, p.y * 0.35f);
+            return new Vector2(p.x * 0.35f, p.y * 0.35f);
+        }
+
         public void Tri(Vector3 a, Vector3 b, Vector3 c, Color ca, Color cb, Color cc, float wa, float wb, float wc)
         {
             Vector3 pa = m.MultiplyPoint3x4(a), pb = m.MultiplyPoint3x4(b), pc = m.MultiplyPoint3x4(c);
@@ -52,7 +61,8 @@ namespace TilkayoRun
             verts.Add(pa); verts.Add(pb); verts.Add(pc);
             normals.Add(n); normals.Add(n); normals.Add(n);
             cols.Add(Shaded(ca, s)); cols.Add(Shaded(cb, s)); cols.Add(Shaded(cc, s));
-            uvs.Add(new Vector2(wa, 0)); uvs.Add(new Vector2(wb, 0)); uvs.Add(new Vector2(wc, 0));
+            uvs.Add(ComputeUV(pa, n)); uvs.Add(ComputeUV(pb, n)); uvs.Add(ComputeUV(pc, n));
+            uv2s.Add(new Vector2(wa, 0)); uv2s.Add(new Vector2(wb, 0)); uv2s.Add(new Vector2(wc, 0));
             tris.Add(i); tris.Add(i + 1); tris.Add(i + 2);
         }
 
@@ -69,7 +79,8 @@ namespace TilkayoRun
             verts.Add(pa); verts.Add(pb); verts.Add(pc); verts.Add(pd);
             for (int k = 0; k < 4; k++) normals.Add(n);
             cols.Add(Shaded(ca, s)); cols.Add(Shaded(cb, s)); cols.Add(Shaded(cc, s)); cols.Add(Shaded(cd, s));
-            uvs.Add(new Vector2(wa, 0)); uvs.Add(new Vector2(wb, 0)); uvs.Add(new Vector2(wc, 0)); uvs.Add(new Vector2(wd, 0));
+            uvs.Add(ComputeUV(pa, n)); uvs.Add(ComputeUV(pb, n)); uvs.Add(ComputeUV(pc, n)); uvs.Add(ComputeUV(pd, n));
+            uv2s.Add(new Vector2(wa, 0)); uv2s.Add(new Vector2(wb, 0)); uv2s.Add(new Vector2(wc, 0)); uv2s.Add(new Vector2(wd, 0));
             tris.Add(i); tris.Add(i + 1); tris.Add(i + 2);
             tris.Add(i); tris.Add(i + 2); tris.Add(i + 3);
         }
@@ -179,6 +190,7 @@ namespace TilkayoRun
             mesh.SetNormals(normals);
             mesh.SetColors(cols);
             mesh.SetUVs(0, uvs);
+            mesh.SetUVs(1, uv2s);
             mesh.SetTriangles(tris, 0);
             mesh.RecalculateBounds();
             // чтобы камера не отсекала сдвинутые шейдером вершины

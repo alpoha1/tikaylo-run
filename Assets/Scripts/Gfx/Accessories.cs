@@ -195,6 +195,96 @@ namespace TilkayoRun
                     b.Quad(new Vector3(0, 0, 0), new Vector3(0.2f, -0.03f, 0), new Vector3(0.2f, -0.1f, 0), new Vector3(0, -0.05f, 0), dark);
                     b.Pop();
                     break;
+
+                case Accessory.LeafCrown:
+                    b.PushTRS(Head + new Vector3(0, -0.05f, 0), new Vector3(0, 0, HeadTilt), Vector3.one);
+                    Ring(b, Vector3.zero, 0.28f, 14, 0.035f, new Color(0.25f, 0.65f, 0.2f));
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float ang = Mathf.PI * (0.1f + 0.8f * i / 5f);
+                        Vector3 p = new Vector3(Mathf.Lerp(-0.25f, 0.25f, i / 5f), 0.06f, -0.03f);
+                        b.Blob(p, new Vector3(0.08f, 0.12f, 0.04f), 0.1f, i % 2 == 0 ? c : light);
+                    }
+                    b.Pop();
+                    break;
+
+                case Accessory.FrostCrown:
+                    b.PushTRS(Head + new Vector3(0, -0.02f, 0), new Vector3(0, 0, HeadTilt), Vector3.one);
+                    b.Frustum(Vector3.zero, 0.28f, 0.26f, 0.12f, 10, c, light, 0, 0, true);
+                    for (int i = 0; i < 5; i++)
+                    {
+                        Vector3 p = new Vector3(Mathf.Lerp(-0.23f, 0.23f, i / 4f), 0.11f, -0.02f);
+                        b.Frustum(p, 0.06f, 0.005f, i == 2 ? 0.34f : 0.22f, 5, c, Color.white);
+                    }
+                    b.Pop();
+                    break;
+
+                case Accessory.DemonWings:
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        b.PushTRS(new Vector3(0.45f + s * 0.38f, 0.72f, 0.12f), new Vector3(0, 0, s * -18f), Vector3.one);
+                        b.Box(new Vector3(s * 0.25f, 0.12f, 0), new Vector3(0.55f, 0.08f, 0.04f), dark);
+                        b.Tri(Vector3.zero, new Vector3(s * 0.55f, 0.28f, 0), new Vector3(s * 0.42f, -0.24f, 0), c, dark, light, 0, 0, 0);
+                        b.Tri(Vector3.zero, new Vector3(s * 0.42f, -0.24f, 0), new Vector3(s * 0.18f, -0.32f, 0), dark, c, light, 0, 0, 0);
+                        b.Pop();
+                    }
+                    break;
+
+                case Accessory.AngelWings:
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        b.PushTRS(new Vector3(0.45f + s * 0.38f, 0.75f, 0.12f), new Vector3(0, 0, s * -14f), Vector3.one);
+                        b.Box(new Vector3(s * 0.28f, 0.14f, 0), new Vector3(0.58f, 0.24f, 0.05f), Color.white);
+                        b.Box(new Vector3(s * 0.35f, -0.06f, 0), new Vector3(0.44f, 0.16f, 0.04f), c);
+                        b.Box(new Vector3(s * 0.24f, -0.22f, 0), new Vector3(0.3f, 0.12f, 0.04f), light);
+                        b.Pop();
+                    }
+                    break;
+
+                case Accessory.CyberVisor:
+                    b.PushTRS(Eyes + new Vector3(0, 0.01f, -0.02f), new Vector3(0, 0, HeadTilt * 0.5f), Vector3.one);
+                    b.Box(Vector3.zero, new Vector3(0.54f, 0.15f, 0.06f), dark);
+                    b.Box(new Vector3(0, 0, -0.032f), new Vector3(0.48f, 0.08f, 0.015f), c);
+                    b.Box(new Vector3(-0.28f, 0.04f, 0.04f), new Vector3(0.05f, 0.22f, 0.04f), light);
+                    b.Pop();
+                    break;
+
+                case Accessory.SamuraiHelmet:
+                    b.PushTRS(Head + new Vector3(0, -0.06f, 0), new Vector3(0, 0, HeadTilt), Vector3.one);
+                    b.Frustum(Vector3.zero, 0.38f, 0.26f, 0.28f, 10, c, dark, 0, 0, true);
+                    b.Box(new Vector3(0, 0.02f, 0.08f), new Vector3(0.84f, 0.12f, 0.18f), dark);
+                    // золотой полумесяц-рога спереди
+                    b.PushTRS(new Vector3(-0.14f, 0.24f, -0.18f), new Vector3(0, 0, 32), Vector3.one);
+                    b.Frustum(Vector3.zero, 0.04f, 0.008f, 0.26f, 5, light, Color.yellow);
+                    b.Pop();
+                    b.PushTRS(new Vector3(0.14f, 0.24f, -0.18f), new Vector3(0, 0, -32), Vector3.one);
+                    b.Frustum(Vector3.zero, 0.04f, 0.008f, 0.26f, 5, light, Color.yellow);
+                    b.Pop();
+                    b.Pop();
+                    break;
+
+                case Accessory.PhoenixWings:
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        b.PushTRS(new Vector3(0.45f + s * 0.38f, 0.76f, 0.12f), new Vector3(0, 0, s * -16f), Vector3.one);
+                        b.Box(new Vector3(s * 0.32f, 0.18f, 0), new Vector3(0.68f, 0.22f, 0.05f), new Color(1f, 0.35f, 0.05f));
+                        b.Box(new Vector3(s * 0.42f, -0.02f, 0), new Vector3(0.54f, 0.16f, 0.04f), new Color(1f, 0.72f, 0.1f));
+                        b.Box(new Vector3(s * 0.26f, -0.2f, 0), new Vector3(0.36f, 0.12f, 0.04f), Color.yellow);
+                        b.Pop();
+                    }
+                    break;
+
+                case Accessory.MythicHalo:
+                    b.PushTRS(Head + new Vector3(0, 0.44f, 0.02f), new Vector3(0, 0, HeadTilt), new Vector3(1.1f, 0.35f, 1.1f));
+                    Ring(b, Vector3.zero, 0.34f, 20, 0.055f, c);
+                    b.Pop();
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float a2 = i * Mathf.PI * 0.5f + 0.4f;
+                        b.Blob(Head + new Vector3(Mathf.Cos(a2) * 0.48f, 0.1f + Mathf.Sin(a2) * 0.3f, -0.04f),
+                            new Vector3(0.055f, 0.055f, 0.055f), 0.1f, light);
+                    }
+                    break;
             }
             var mesh = b.ToMesh("acc_" + a, true);
             return mesh;
